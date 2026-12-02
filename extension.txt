@@ -1,0 +1,11 @@
+The Fractal Generator turns familiar recursive patterns into editable Animator
+programs. Choose a branching tree, a Sierpiński triangle, or a Koch-style
+snowflake, set the recursion depth, and generate the drawing. The depth control
+is bounded so the preview stays responsive, while each preset uses recursion to
+create increasingly detailed geometry. Generated drawings are added to the
+existing drawing library rather than replacing the open program; they can be
+reopened, edited in the code editor, and kept across reloads just like other
+library entries. The existing shape slider remains available for generated
+programs, and the canvas animates their paths using the usual playback controls.
+This makes the extension both a visual playground for recursive structure and a
+way to inspect how a fractal can be expressed in the app's small drawing language.

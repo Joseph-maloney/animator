@@ -1,0 +1,13 @@
+# Gleam build output
+/build/
+
+# Course-provided tests are run from the grader's own copy
+/test/
+
+# Local assignment downloads and working files
+/*.zip
+/animator/
+/.provenance/
+/.provenance-manifest
+/.server_logs/
+/dev/
