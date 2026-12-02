@@ -9,3 +9,12 @@ library entries. The existing shape slider remains available for generated
 programs, and the canvas animates their paths using the usual playback controls.
 This makes the extension both a visual playground for recursive structure and a
 way to inspect how a fractal can be expressed in the app's small drawing language.
+
+The generator also explores the Mandelbrot and Julia sets by iterating
+z → z² + c on a grid of points in the complex plane. Detail increases both the
+sample resolution and the number of iterations, while Zoom lets you inspect the
+Mandelbrot boundary or the center of a Julia set. Three Julia constants produce
+spiral, basilica, and rabbit patterns. The generator groups neighboring samples
+that did not escape into horizontal strokes and animates them from top to bottom.
+These generated programs store editable strokes rather than repeating the complex
+arithmetic inside the interpreter; the Shape slider scales the resulting drawing.

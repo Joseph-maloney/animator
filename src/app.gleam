@@ -27,13 +27,14 @@ import shape.{type Path}
 pub const public_url = "https://joseph-maloney.github.io/animator/"
 
 /// Set to True if you would like your app's URL included in the course gallery.
-pub const include_app_in_gallery = False
+pub const include_app_in_gallery = True
 
 /// A link to your video from Problem 14, which anyone with the link can watch.
-pub const video_url = ""
+pub const video_url =
+  "https://drive.google.com/file/d/1jhMcdkMZLm18GJhT4VK36wucige8tQRT/view?usp=sharing"
 
 /// Set to True if you would like your video included in the course gallery.
-pub const include_video_in_gallery = False
+pub const include_video_in_gallery = True
 
 const default_code =
   "fn draw(shape_slider: Int) -> List(Path) {\n  [Path(Line(Point(0, 0), Point(100, 100)), 0, 10, 2)]\n}\n"
@@ -41,6 +42,9 @@ const default_code =
 const library_key = "animator-drawings"
 
 const open_key = "animator-open-drawing"
+
+@external(javascript, "./escape_fractal.mjs", "source")
+fn escape_source(kind: String, detail: Int, zoom: Int, preset: String) -> String
 
 // ── Model ──────────────────────────────────────────────────────────────────────
 
@@ -57,6 +61,8 @@ pub type Model {
     selected: String,
     fractal_kind: String,
     fractal_depth: Int,
+    fractal_zoom: Int,
+    julia_preset: String,
   )
 }
 
@@ -67,6 +73,8 @@ pub type Msg {
   SelectDrawing(String)
   SetFractalKind(String)
   SetFractalDepth(String)
+  SetFractalZoom(String)
+  SetJuliaPreset(String)
   GenerateFractal
 
   // Layout controls
@@ -126,6 +134,8 @@ pub fn init(_flags: Nil) -> #(Model, Effect(Msg)) {
       selected: selected,
       fractal_kind: "tree",
       fractal_depth: 4,
+      fractal_zoom: 1,
+      julia_preset: "spiral",
     )
   #(
     model,
@@ -180,12 +190,35 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
     SetFractalKind(kind) -> #(Model(..model, fractal_kind: kind), effect.none())
 
     SetFractalDepth(value) -> {
-      let depth = int.parse(value) |> result.unwrap(model.fractal_depth)
+      let depth =
+        int.parse(value)
+        |> result.unwrap(model.fractal_depth)
+        |> int.clamp(1, 4)
       #(Model(..model, fractal_depth: depth), effect.none())
     }
 
+    SetFractalZoom(value) -> {
+      let zoom =
+        int.parse(value) |> result.unwrap(model.fractal_zoom) |> int.clamp(1, 6)
+      #(Model(..model, fractal_zoom: zoom), effect.none())
+    }
+
+    SetJuliaPreset(preset) -> #(
+      Model(..model, julia_preset: preset),
+      effect.none(),
+    )
+
     GenerateFractal -> {
-      let source = fractal_source(model.fractal_kind, model.fractal_depth)
+      let source = case is_escape_fractal(model.fractal_kind) {
+        True ->
+          escape_source(
+            model.fractal_kind,
+            model.fractal_depth,
+            model.fractal_zoom,
+            model.julia_preset,
+          )
+        False -> fractal_source(model.fractal_kind, model.fractal_depth)
+      }
       let name =
         fractal_name(model.fractal_kind)
         <> " "
@@ -195,13 +228,18 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
       let drawings = [#(name, source), ..model.drawings]
       let next =
         Model(..model, drawings: drawings, selected: name, source: source)
-      persist(next)
+      let #(next, draw_effect) = update_drawing(next, source)
       #(
         next,
         effect.batch([
           editor.mount(source, SetCode),
-          effect.from(fn(_) { data.storage_set(open_key, name) }),
-          effect.from(fn(dispatch) { dispatch(SetCode(source)) }),
+          effect.from(fn(_) {
+            case model.speed >=. 0.0 {
+              True -> render.reset_clock()
+              False -> Nil
+            }
+          }),
+          draw_effect,
         ]),
       )
     }
@@ -280,10 +318,16 @@ fn update_drawing(model: Model, text: String) -> #(Model, Effect(Msg)) {
 
 fn fractal_name(kind: String) -> String {
   case kind {
+    "mandelbrot" -> "Mandelbrot set"
+    "julia" -> "Julia set"
     "sierpinski" -> "Sierpinski triangle"
     "koch" -> "Koch snowflake"
     _ -> "Branching tree"
   }
+}
+
+fn is_escape_fractal(kind: String) -> Bool {
+  kind == "mandelbrot" || kind == "julia"
 }
 
 fn fractal_source(kind: String, depth: Int) -> String {
@@ -400,25 +444,48 @@ fn view_anim(model: Model) -> Element(Msg) {
     html.div([attr.class("controls")], [
       html.div([attr.class("fractal-generator")], [
         html.strong([], [html.text("Fractal generator")]),
-        html.select([event.on_change(SetFractalKind)], [
-          html.option(
-            [attr.value("tree"), attr.selected(model.fractal_kind == "tree")],
-            "Branching tree",
-          ),
-          html.option(
-            [
-              attr.value("sierpinski"),
-              attr.selected(model.fractal_kind == "sierpinski"),
-            ],
-            "Sierpiński triangle",
-          ),
-          html.option(
-            [attr.value("koch"), attr.selected(model.fractal_kind == "koch")],
-            "Koch snowflake",
-          ),
-        ]),
+        html.select(
+          [
+            attr.attribute("aria-label", "Fractal type"),
+            event.on_change(SetFractalKind),
+          ],
+          [
+            html.option(
+              [attr.value("tree"), attr.selected(model.fractal_kind == "tree")],
+              "Branching tree",
+            ),
+            html.option(
+              [
+                attr.value("sierpinski"),
+                attr.selected(model.fractal_kind == "sierpinski"),
+              ],
+              "Sierpiński triangle",
+            ),
+            html.option(
+              [attr.value("koch"), attr.selected(model.fractal_kind == "koch")],
+              "Koch snowflake",
+            ),
+            html.option(
+              [
+                attr.value("mandelbrot"),
+                attr.selected(model.fractal_kind == "mandelbrot"),
+              ],
+              "Mandelbrot set",
+            ),
+            html.option(
+              [
+                attr.value("julia"),
+                attr.selected(model.fractal_kind == "julia"),
+              ],
+              "Julia set",
+            ),
+          ],
+        ),
         html.label([], [
-          html.text("Depth"),
+          html.text(case is_escape_fractal(model.fractal_kind) {
+            True -> "Detail"
+            False -> "Depth"
+          }),
           html.input([
             attr.type_("range"),
             attr.min("1"),
@@ -429,6 +496,52 @@ fn view_anim(model: Model) -> Element(Msg) {
           ]),
           html.text(int.to_string(model.fractal_depth)),
         ]),
+        case is_escape_fractal(model.fractal_kind) {
+          False -> element.none()
+          True ->
+            html.label([], [
+              html.text("Zoom"),
+              html.input([
+                attr.type_("range"),
+                attr.min("1"),
+                attr.max("6"),
+                attr.step("1"),
+                attr.value(int.to_string(model.fractal_zoom)),
+                event.on_input(SetFractalZoom),
+              ]),
+              html.text(int.to_string(model.fractal_zoom) <> "×"),
+            ])
+        },
+        case model.fractal_kind {
+          "julia" ->
+            html.label([], [
+              html.text("Julia constant"),
+              html.select([event.on_change(SetJuliaPreset)], [
+                html.option(
+                  [
+                    attr.value("spiral"),
+                    attr.selected(model.julia_preset == "spiral"),
+                  ],
+                  "Spiral (−0.8 + 0.156i)",
+                ),
+                html.option(
+                  [
+                    attr.value("basilica"),
+                    attr.selected(model.julia_preset == "basilica"),
+                  ],
+                  "Basilica (−1)",
+                ),
+                html.option(
+                  [
+                    attr.value("rabbit"),
+                    attr.selected(model.julia_preset == "rabbit"),
+                  ],
+                  "Rabbit (−0.123 + 0.745i)",
+                ),
+              ]),
+            ])
+          _ -> element.none()
+        },
         html.button(
           [attr.class("generate-fractal"), event.on_click(GenerateFractal)],
           [html.text("Generate")],
